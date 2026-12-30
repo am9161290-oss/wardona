@@ -45,9 +45,18 @@
   @keyframes fall{0%{transform:translate3d(0,-6vh,0) rotate(0);opacity:0}10%{opacity:.85}100%{transform:translate3d(var(--dx,20px),108vh,0) rotate(320deg);opacity:0}}
 
   /* ---------- bouquet ---------- */
-  .scene{position:relative;min-height:0;z-index:1}
-  .art{position:absolute;inset:3.5% 2.5% 4px;transform:translateZ(0);transition:transform .7s cubic-bezier(.2,.8,.2,1);will-change:transform}
-  body.open .art{transform:scale(.965)}
+  .scene{position:relative;min-height:0;z-index:1;touch-action:none;user-select:none;-webkit-user-select:none;cursor:grab}
+  .scene.grabbing{cursor:grabbing}
+  .art{position:absolute;inset:3.5% 2.5% 4px;perspective:1100px}
+  .tilt{position:absolute;inset:0;transform:translateZ(0);transform-origin:50% 88%;will-change:transform;
+    transition:transform .6s cubic-bezier(.2,.8,.2,1)}
+  .tilt.dragging{transition:none}
+  .bq{position:absolute;inset:0;animation:rise 1.15s cubic-bezier(.18,.9,.24,1) both;will-change:transform,opacity}
+  @keyframes rise{
+    0%{opacity:0;transform:translate3d(0,8%,0) scale(.9)}
+    55%{opacity:1}
+    100%{opacity:1;transform:translate3d(0,0,0) scale(1)}
+  }
   .art img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;object-position:center bottom;
     -webkit-user-drag:none;user-select:none}
   .art svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
@@ -58,7 +67,8 @@
 
   /* ---------- card ---------- */
   .stage{position:relative;z-index:3;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;
-    padding:0 0 max(8px,env(safe-area-inset-bottom))}
+    padding:0 0 max(8px,env(safe-area-inset-bottom));animation:fadeUp .9s cubic-bezier(.2,.8,.2,1) .28s both}
+  @keyframes fadeUp{from{opacity:0;transform:translate3d(0,22px,0)}to{opacity:1;transform:translate3d(0,0,0)}}
   .card{position:relative;width:min(86vw,330px);height:clamp(212px,40svh,348px);
     perspective:1200px;cursor:pointer;transform:translateZ(0)}
   .face{position:absolute;inset:0;border-radius:16px;overflow:hidden;
@@ -115,6 +125,7 @@
   }
   @media (prefers-reduced-motion:reduce){
     .bg i,.bg b,.bg u,.hint{animation:none}
+    .bq,.stage{animation:none}
     .bg i{opacity:.18}
   }
 </style>
@@ -124,6 +135,8 @@
 
 <div class="scene">
   <div class="art" id="art">
+   <div class="tilt" id="tilt">
+    <div class="bq" id="bq">
     <img id="bouquet" src="bouquet.webp" alt="بوكيه ورد أحمر حقيقي بفيونكة دهبي" width="1035" height="1319" fetchpriority="high" decoding="sync">
     <svg viewBox="0 0 1035 1319" preserveAspectRatio="xMidYMax meet" aria-hidden="true">
       <g id="tag" transform="translate(690 1035) rotate(12)">
@@ -141,6 +154,8 @@
         </linearGradient>
       </defs>
     </svg>
+    </div>
+   </div>
   </div>
 
   <div class="fly" id="fly">
@@ -176,7 +191,7 @@
       <div class="from" data-from>من أحمد</div>
     </div>
   </div>
-  <div class="hint" id="hint">المس الكارت</div>
+  <div class="hint" id="hint">المس الكارت · لِفّ البوكيه بإيدك</div>
 </div>
 
 <script>
@@ -245,7 +260,7 @@ const wl=document.getElementById('wl'), wr=document.getElementById('wr');
   wing(wl,-1); wing(wr,1);
 })();
 
-const LAND={x:404,y:96};
+const LAND={x:648,y:335};
 const bez=(p0,p1,p2,p3,t)=>{const u=1-t;return{x:u*u*u*p0.x+3*u*u*t*p1.x+3*u*t*t*p2.x+t*t*t*p3.x,
   y:u*u*u*p0.y+3*u*u*t*p1.y+3*u*t*t*p2.y+t*t*t*p3.y};};
 
@@ -253,10 +268,12 @@ const bez=(p0,p1,p2,p3,t)=>{const u=1-t;return{x:u*u*u*p0.x+3*u*u*t*p1.x+3*u*t*t
 let map={s:1,ox:0,oy:0};
 const sceneEl=document.querySelector('.scene');
 const bouquet=document.getElementById('bouquet');
+const VBW=1035, VBH=1319;
 function measure(){
   const sr=sceneEl.getBoundingClientRect(), r=bouquet.getBoundingClientRect();
-  const s=Math.min(r.width/600, r.height/660);
-  map={s, ox:(r.left-sr.left)+(r.width-600*s)/2, oy:(r.top-sr.top)+(r.height-660*s)};
+  const s=Math.min(r.width/VBW, r.height/VBH);
+  map={s, ox:(r.left-sr.left)+(r.width-VBW*s)/2, oy:(r.top-sr.top)+(r.height-VBH*s),
+       flyS:(r.width/600)*0.92};
 }
 measure();
 requestAnimationFrame(measure);
@@ -272,17 +289,17 @@ function pose(t){
   let pos, rot=0, flap;
   if(ct<6.2){
     const p=ct/6.2, e=1-Math.pow(1-p,2.2);
-    pos=bez({x:700,y:-70},{x:520,y:10},{x:440,y:40},LAND,e);
+    pos=bez({x:1210,y:-140},{x:980,y:40},{x:800,y:190},LAND,e);
     flap=1; rot=-14+10*Math.sin(ct*4);
   }else if(ct<9.6){
     pos=LAND; flap=.18+.16*Math.sin((ct-6.2)*3.2); rot=-18;
   }else{
     const p=(ct-9.6)/(cycle-9.6), e=p*p;
-    pos=bez(LAND,{x:430,y:30},{x:600,y:-20},{x:660,y:-90},e);
+    pos=bez(LAND,{x:700,y:210},{x:980,y:40},{x:1150,y:-160},e);
     flap=1; rot=-10-14*p;
   }
   const x=map.ox+pos.x*map.s, y=map.oy+pos.y*map.s;
-  fly.style.transform=`translate3d(${x.toFixed(1)}px,${y.toFixed(1)}px,0) rotate(${rot.toFixed(1)}deg) scale(${(0.92*map.s).toFixed(3)})`;
+  fly.style.transform=`translate3d(${x.toFixed(1)}px,${y.toFixed(1)}px,0) rotate(${rot.toFixed(1)}deg) scale(${map.flyS.toFixed(3)})`;
   const f=Math.max(.12,Math.min(1,flap))*(.22+.78*Math.abs(Math.sin(t*16)));
   wl.setAttribute('transform',`scale(${f.toFixed(3)} 1)`);
   wr.setAttribute('transform',`scale(${f.toFixed(3)} 1)`);
@@ -298,10 +315,48 @@ function toggleCard(){
 card.addEventListener('click',toggleCard);
 card.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();toggleCard();}});
 
+/* ---- لفّ البوكيه بالإيد ---- */
+const tilt=document.getElementById('tilt');
+const MAX_RZ=13, MAX_RX=10;
+let dragging=false, sx=0, sy=0, rz=0, rx=0, baseRz=0, baseRx=0, moved=false, dragged=false;
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+function applyTilt(z,x){
+  const k=Math.max(Math.abs(z)/MAX_RZ,Math.abs(x)/MAX_RX);
+  const sc=(1-0.075*k).toFixed(4);
+  tilt.style.transform=`rotate(${z.toFixed(2)}deg) rotateX(${x.toFixed(2)}deg) scale(${sc})`;
+}
+function dragStart(e){
+  dragging=true; moved=false; sx=e.clientX; sy=e.clientY; baseRz=rz; baseRx=rx;
+  tilt.classList.add('dragging'); sceneEl.classList.add('grabbing');
+  if(sceneEl.setPointerCapture && e.pointerId!=null){try{sceneEl.setPointerCapture(e.pointerId);}catch(_){}}
+}
+function dragMove(e){
+  if(!dragging) return;
+  const dx=e.clientX-sx, dy=e.clientY-sy;
+  if(Math.abs(dx)+Math.abs(dy)>4) moved=true;
+  rz=clamp(baseRz+dx*0.11,-MAX_RZ,MAX_RZ);
+  rx=clamp(baseRx-dy*0.09,-MAX_RX,MAX_RX);
+  applyTilt(rz,rx);
+}
+function dragEnd(){
+  if(!dragging) return;
+  dragging=false; tilt.classList.remove('dragging'); sceneEl.classList.remove('grabbing');
+  rz=0; rx=0; applyTilt(0,0);
+  if(moved && !dragged){ dragged=true; document.body.classList.add('dragged'); }
+}
+sceneEl.addEventListener('pointerdown',dragStart);
+sceneEl.addEventListener('pointermove',dragMove,{passive:true});
+sceneEl.addEventListener('pointerup',dragEnd);
+sceneEl.addEventListener('pointercancel',dragEnd);
+sceneEl.addEventListener('pointerleave',dragEnd);
+addEventListener('blur',dragEnd);
+
 /* ---- تشغيل ---- */
 const still=q.has('still');
 if(still) document.body.classList.add('noanim');
 if(q.has('open')) {document.body.classList.add('open');card.setAttribute('aria-expanded','true');}
+if(q.has('drag')){const d=(q.get('drag')||'0,0').split(',').map(Number);
+  applyTilt(clamp((d[0]||0)*0.11,-MAX_RZ,MAX_RZ), clamp(-(d[1]||0)*0.09,-MAX_RX,MAX_RX));}
 
 if(still || reduce){
   const at=reduce&&!still?7.4:parseFloat(q.get('t')||'7');
